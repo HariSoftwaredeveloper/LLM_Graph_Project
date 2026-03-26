@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Graph-Based Data Modeling and Query System</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f5f5f5;
+            color: #333;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 1rem 2rem;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .header h1 {
+            font-size: 1.8rem;
+            font-weight: 300;
+        }
+
+        .header p {
+            opacity: 0.9;
+            margin-top: 0.5rem;
+        }
+
+        .main-container {
+            display: flex;
+            height: calc(100vh - 120px);
+            max-width: 1600px;
+            margin: 0 auto;
+            gap: 1rem;
+            padding: 1rem;
+        }
+
+        .graph-section {
+            flex: 2;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .graph-controls {
+            padding: 1rem;
+            background: #f8f9fa;
+            border-bottom: 1px solid #e9ecef;
+            display: flex;
+            gap: 0.5rem;
+            align-items: center;
+        }
+
+        .graph-controls button {
+            padding: 0.5rem 1rem;
+            border: none;
+            border-radius: 6px;
+            background: #007bff;
+            color: white;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: background-color 0.2s;
+        }
+
+        .graph-controls button:hover {
+            background: #0056b3;
+        }
+
+        .graph-controls button.secondary {
+            background: #6c757d;
+        }
+
+        .graph-controls button.secondary:hover {
+            background: #545b62;
+        }
+
+        #graph-container {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .chat-section {
+            flex: 1;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            max-width: 500px;
+        }
+
+        .chat-header {
+            padding: 1rem;
+            background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
+            color: white;
+            border-radius: 12px 12px 0 0;
+        }
+
+        .chat-header h2 {
+            font-size: 1.2rem;
+            font-weight: 500;
+        }
+
+        .chat-messages {
+            flex: 1;
+            padding: 1rem;
+            overflow-y: auto;
+            max-height: 400px;
+        }
+
+        .message {
+            margin-bottom: 1rem;
+            padding: 0.8rem;
+            border-radius: 8px;
+            max-width: 85%;
+        }
+
+        .message.user {
+            background: #e3f2fd;
+            margin-left: auto;
+            text-align: right;
+        }
+
+        .message.assistant {
+            background: #f1f8e9;
+        }
+
+        .message.error {
+            background: #ffebee;
+            color: #c62828;
+        }
+
+        .message strong {
+            display: block;
+            margin-bottom: 0.3rem;
+            font-size: 0.9rem;
+        }
+
+        .chat-input {
+            padding: 1rem;
+            border-top: 1px solid #e9ecef;
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .chat-input input {
+            flex: 1;
+            padding: 0.8rem;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 0.9rem;
+        }
+
+        .chat-input button {
+            padding: 0.8rem 1.5rem;
+            border: none;
+            border-radius: 6px;
+            background: #28a745;
+            color: white;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: background-color 0.2s;
+        }
+
+        .chat-input button:hover {
+            background: #218838;
+        }
+
+        .status-indicator {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #28a745;
+            margin-right: 0.5rem;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+
+        .node {
+            cursor: pointer;
+        }
+
+        .node-label {
+            font-size: 10px;
+            pointer-events: none;
+        }
+
+        .link {
+            fill: none;
+            stroke: #999;
+            stroke-opacity: 0.6;
+            stroke-width: 1px;
+        }
+
+        .tooltip {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 0.5rem;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            pointer-events: none;
+            z-index: 1000;
+        }
+
+        .stats-panel {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 1rem;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            font-size: 0.9rem;
+            z-index: 100;
+        }
+
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3498db;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-left: 10px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Graph-Based Data Modeling and Query System</h1>
+        <p>Order to Cash Process Analysis with Conversational AI</p>
+    </div>
+
+    <div class="main-container">
+        <div class="graph-section">
+            <div class="graph-controls">
+                <button onclick="loadGraph()">Load Graph</button>
+                <button onclick="centerGraph()" class="secondary">Center View</button>
+                <button onclick="toggleGranularOverlay()" class="secondary">Toggle Granular Overlay</button>
+                <button onclick="minimizeGraph()" class="secondary">Minimize</button>
+            </div>
+            <div id="graph-container">
+                <svg id="graph" width="100%" height="100%"></svg>
+                <div class="stats-panel" id="stats-panel" style="display: none;">
+                    <h4>Graph Statistics</h4>
+                    <div id="stats-content"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="chat-section">
+            <div class="chat-header">
+                <h2>Chat with Graph</h2>
+                <div>
+                    <span class="status-indicator"></span>
+                    <span id="status">Dodge AI is awaiting instructions</span>
+                </div>
+            </div>
+            <div class="chat-messages" id="chat-messages">
+                <div class="message assistant">
+                    <strong>Dodge AI, Graph Agent</strong>
+                    Hi! I can help you analyze the Order to Cash process. Ask me about sales orders, deliveries, billing documents, journal entries, or any other business entities in the dataset.
+                </div>
+            </div>
+            <div class="chat-input">
+                <input type="text" id="query-input" placeholder="Analyze anything..." 
+                       onkeypress="if(event.key === 'Enter') sendQuery()">
+                <button onclick="sendQuery()">Send</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="tooltip" id="tooltip" style="display: none;"></div>
+
+    <script>
+        // Global variables
+        let socket;
+        let graphData = { nodes: [], edges: [] };
+        let simulation;
+        let svg, g, link, node, label;
+        let currentZoom = 1;
+
+        // Initialize socket connection
+        function initializeSocket() {
+            socket = io();
+            
+            socket.on('connect', function() {
+                console.log('Connected to server');
+                updateStatus('Connected to server');
+            });
+
+            socket.on('disconnect', function() {
+                console.log('Disconnected from server');
+                updateStatus('Disconnected from server');
+            });
+
+            socket.on('response', function(data) {
+                displayMessage('assistant', data.answer, data.success !== false);
+                hideLoading();
+            });
+
+            socket.on('status', function(data) {
+                updateStatus(data.message);
+            });
+        }
+
+        // Update status indicator
+        function updateStatus(message) {
+            document.getElementById('status').textContent = message;
+        }
+
+        // Display message in chat
+        function displayMessage(sender, message, isSuccess = true) {
+            const messagesContainer = document.getElementById('chat-messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${sender} ${!isSuccess ? 'error' : ''}`;
+            
+            const senderName = sender === 'user' ? 'You' : 'Dodge AI, Graph Agent';
+            messageDiv.innerHTML = `<strong>${senderName}</strong>${message.replace(/\n/g, '<br>')}`;
+            
+            messagesContainer.appendChild(messageDiv);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        // Send query to server
+        function sendQuery() {
+            const input = document.getElementById('query-input');
+            const query = input.value.trim();
+            
+            if (!query) return;
+
+            // Display user message
+            displayMessage('user', query);
+            input.value = '';
+
+            // Show loading indicator
+            showLoading();
+            updateStatus('Processing your query...');
+
+            // Send query via socket
+            socket.emit('query', { query: query });
+        }
+
+        // Show/hide loading indicator
+        function showLoading() {
+            const status = document.getElementById('status');
+            status.innerHTML = 'Processing<span class="loading"></span>';
+        }
+
+        function hideLoading() {
+            updateStatus('Dodge AI is awaiting instructions');
+        }
+
+        // Load graph data
+        async function loadGraph() {
+            try {
+                const [nodesResponse, edgesResponse, statsResponse] = await Promise.all([
+                    fetch('/api/graph/nodes'),
+                    fetch('/api/graph/edges'),
+                    fetch('/api/graph/stats')
+                ]);
+
+                const nodes = await nodesResponse.json();
+                const edges = await edgesResponse.json();
+                const stats = await statsResponse.json();
+
+                if (nodes.error || edges.error) {
+                    console.error('Error loading graph data');
+                    return;
+                }
+
+                graphData = { nodes, edges };
+                renderGraph();
+                displayStats(stats);
+                
+            } catch (error) {
+                console.error('Error loading graph:', error);
+            }
+        }
+
+        // Display graph statistics
+        function displayStats(stats) {
+            const statsPanel = document.getElementById('stats-panel');
+            const statsContent = document.getElementById('stats-content');
+            
+            let html = `<p><strong>Total Nodes:</strong> ${stats.total_nodes}</p>`;
+            html += `<p><strong>Total Edges:</strong> ${stats.total_edges}</p>`;
+            html += `<h5>Entity Types:</h5><ul>`;
+            
+            for (const [type, count] of Object.entries(stats.entity_types)) {
+                html += `<li>${type}: ${count}</li>`;
+            }
+            html += `</ul>`;
+            
+            statsContent.innerHTML = html;
+            statsPanel.style.display = 'block';
+        }
+
+        // Render graph using D3
+        function renderGraph() {
+            const container = document.getElementById('graph-container');
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+
+            // Clear existing graph
+            d3.select('#graph').selectAll('*').remove();
+
+            svg = d3.select('#graph')
+                .attr('width', width)
+                .attr('height', height);
+
+            // Add zoom behavior
+            const zoom = d3.zoom()
+                .scaleExtent([0.1, 10])
+                .on('zoom', (event) => {
+                    g.attr('transform', event.transform);
+                    currentZoom = event.transform.k;
+                });
+
+            svg.call(zoom);
+
+            g = svg.append('g');
+
+            // Create force simulation
+            simulation = d3.forceSimulation(graphData.nodes)
+                .force('link', d3.forceLink(graphData.edges).id(d => d.id).distance(50))
+                .force('charge', d3.forceManyBody().strength(-300))
+                .force('center', d3.forceCenter(width / 2, height / 2))
+                .force('collision', d3.forceCollide().radius(30));
+
+            // Create links
+            link = g.append('g')
+                .selectAll('line')
+                .data(graphData.edges)
+                .enter().append('line')
+                .attr('class', 'link');
+
+            // Create nodes
+            node = g.append('g')
+                .selectAll('circle')
+                .data(graphData.nodes)
+                .enter().append('circle')
+                .attr('class', 'node')
+                .attr('r', d => getNodeSize(d.type))
+                .attr('fill', d => getNodeColor(d.type))
+                .on('click', handleNodeClick)
+                .on('mouseover', handleNodeHover)
+                .on('mouseout', hideTooltip)
+                .call(d3.drag()
+                    .on('start', dragStarted)
+                    .on('drag', dragged)
+                    .on('end', dragEnded));
+
+            // Create labels
+            label = g.append('g')
+                .selectAll('text')
+                .data(graphData.nodes)
+                .enter().append('text')
+                .attr('class', 'node-label')
+                .text(d => d.label.substring(0, 15) + (d.label.length > 15 ? '...' : ''))
+                .attr('text-anchor', 'middle')
+                .attr('dy', -20);
+
+            // Update positions on tick
+            simulation.on('tick', () => {
+                link
+                    .attr('x1', d => d.source.x)
+                    .attr('y1', d => d.source.y)
+                    .attr('x2', d => d.target.x)
+                    .attr('y2', d => d.target.y);
+
+                node
+                    .attr('cx', d => d.x)
+                    .attr('cy', d => d.y);
+
+                label
+                    .attr('x', d => d.x)
+                    .attr('y', d => d.y);
+            });
+        }
+
+        // Get node size based on type
+        function getNodeSize(type) {
+            const sizes = {
+                'SalesOrder': 12,
+                'BillingDocument': 10,
+                'JournalEntry': 8,
+                'Customer': 15,
+                'Product': 6,
+                'Delivery': 10
+            };
+            return sizes[type] || 8;
+        }
+
+        // Get node color based on type
+        function getNodeColor(type) {
+            const colors = {
+                'SalesOrder': '#007bff',
+                'BillingDocument': '#28a745',
+                'JournalEntry': '#dc3545',
+                'Customer': '#ffc107',
+                'Product': '#6f42c1',
+                'Delivery': '#17a2b8'
+            };
+            return colors[type] || '#6c757d';
+        }
+
+        // Handle node click
+        async function handleNodeClick(event, d) {
+            try {
+                const response = await fetch(`/api/graph/node/${d.id}`);
+                const nodeInfo = await response.json();
+                
+                if (nodeInfo.node_data) {
+                    const info = formatNodeInfo(nodeInfo);
+                    displayMessage('assistant', `Node Information:\n${info}`);
+                }
+            } catch (error) {
+                console.error('Error fetching node info:', error);
+            }
+        }
+
+        // Format node information for display
+        function formatNodeInfo(nodeInfo) {
+            const data = nodeInfo.node_data;
+            let info = `Entity: ${data.entity_type}\n`;
+            info += `Connections: ${nodeInfo.connection_count}\n\n`;
+            
+            for (const [key, value] of Object.entries(data)) {
+                if (key !== 'entity_type' && value) {
+                    info += `${key}: ${value}\n`;
+                }
+            }
+            
+            return info;
+        }
+
+        // Handle node hover
+        function handleNodeHover(event, d) {
+            const tooltip = document.getElementById('tooltip');
+            tooltip.innerHTML = `<strong>${d.type}</strong><br>${d.label}`;
+            tooltip.style.left = event.pageX + 10 + 'px';
+            tooltip.style.top = event.pageY - 10 + 'px';
+            tooltip.style.display = 'block';
+        }
+
+        // Hide tooltip
+        function hideTooltip() {
+            document.getElementById('tooltip').style.display = 'none';
+        }
+
+        // Drag functions
+        function dragStarted(event, d) {
+            if (!event.active) simulation.alphaTarget(0.3).restart();
+            d.fx = d.x;
+            d.fy = d.y;
+        }
+
+        function dragged(event, d) {
+            d.fx = event.x;
+            d.fy = event.y;
+        }
+
+        function dragEnded(event, d) {
+            if (!event.active) simulation.alphaTarget(0);
+            d.fx = null;
+            d.fy = null;
+        }
+
+        // Graph control functions
+        function centerGraph() {
+            if (!svg) return;
+            
+            const width = document.getElementById('graph-container').clientWidth;
+            const height = document.getElementById('graph-container').clientHeight;
+            
+            svg.transition().duration(750).call(
+                d3.zoom().transform,
+                d3.zoomIdentity.translate(width / 2, height / 2).scale(1)
+            );
+        }
+
+        function toggleGranularOverlay() {
+            // Toggle visibility of detailed node information
+            const labels = document.querySelectorAll('.node-label');
+            labels.forEach(label => {
+                label.style.display = label.style.display === 'none' ? 'block' : 'none';
+            });
+        }
+
+        function minimizeGraph() {
+            // Minimize the graph section
+            const graphSection = document.querySelector('.graph-section');
+            graphSection.style.flex = graphSection.style.flex === '0 0 50px' ? '2' : '0 0 50px';
+        }
+
+        // Initialize on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeSocket();
+            // Auto-load graph after a short delay
+            setTimeout(loadGraph, 1000);
+        });
+    </script>
+</body>
+</html>

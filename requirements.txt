@@ -1,0 +1,15 @@
+flask==3.0.0
+flask-socketio==5.3.6
+google-generativeai==0.3.2
+networkx==3.2.1
+pandas==2.1.4
+numpy==1.26.2
+plotly==5.17.0
+dash==2.14.2
+dash-bootstrap-components==1.5.0
+dash-cytoscape==0.3.0
+python-socketio==5.10.0
+eventlet==0.33.3
+jsonlines==4.0.0
+python-dotenv==1.0.0
+requests==2.32.3
